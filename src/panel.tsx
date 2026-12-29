@@ -223,6 +223,7 @@ export default function Panel() {
             current={draft.mode === value}
             disabled={disabled}
             onPress={() => {
+              if (draft.mode === value) return
               edit(state, { ...draft, mode: value })
               set(search, '')
             }}

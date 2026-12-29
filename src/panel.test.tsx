@@ -24,6 +24,7 @@ test('filters without losing selections and applies only to the chosen Git proje
   assert.equal(view.findAll({ label: 'tasks' }).length, 2)
   assert.equal(view.find({ testId: 'b' })?.text, 'tasks ssh:dev · /srv/tasks')
   await view.type(search, '/LOCAL/TASKS')
+  await view.press({ testId: 'blacklist' })
   assert.equal(view.findAll({ label: 'tasks' }).length, 1)
   await view.press(tasks)
   await view.type(search, 'web', { replace: true })
