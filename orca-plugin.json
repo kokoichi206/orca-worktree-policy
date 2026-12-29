@@ -1,0 +1,46 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "id": "worktree-policy",
+  "name": "Worktree Policy",
+  "version": "0.1.0",
+  "description": "Control Git worktree creation in Orca with a per-project allowlist or denylist.",
+  "author": { "name": "kokoichi206", "url": "https://github.com/kokoichi206" },
+  "repository": "https://github.com/kokoichi206/orca-worktree-policy",
+  "license": "MIT",
+  "engines": { "orca": ">=1.4.248" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "hooks": [{ "event": "workspace.create.before", "onError": "pass" }],
+    "settings": [
+      {
+        "key": "mode",
+        "title": "Worktree creation",
+        "description": "Only the selected list applies. Switching modes keeps both lists.",
+        "type": "string",
+        "enum": ["blacklist", "whitelist", "off"],
+        "enumLabels": ["Blacklist — block listed projects", "Whitelist — allow only listed projects", "Off"],
+        "default": "blacklist"
+      },
+      {
+        "key": "blockedProjects",
+        "title": "Blocked projects (Blacklist only)",
+        "description": "Enter project IDs from orca repo list --json, separated by commas or new lines. Leave empty to allow all projects.",
+        "type": "string",
+        "multiline": true,
+        "default": ""
+      },
+      {
+        "key": "allowedProjects",
+        "title": "Allowed projects (Whitelist only)",
+        "description": "Enter project IDs from orca repo list --json, separated by commas or new lines. Leave empty to block all projects.",
+        "type": "string",
+        "multiline": true,
+        "default": ""
+      }
+    ]
+  },
+  "capabilities": [{ "kind": "settings:own" }]
+}
