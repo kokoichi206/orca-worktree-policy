@@ -1,0 +1,31 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "id": "worktree-policy",
+  "name": "Worktree Policy",
+  "version": "0.2.0",
+  "description": "Choose where Orca can create Git worktrees in the Worktree Policy sidebar panel.",
+  "author": { "name": "kokoichi206", "url": "https://github.com/kokoichi206" },
+  "repository": "https://github.com/kokoichi206/orca-worktree-policy",
+  "license": "MIT",
+  "engines": { "orca": ">=1.4.259" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "hooks": [{ "event": "workspace.create.before", "onError": "pass" }],
+    "panels": [
+      {
+        "id": "policy",
+        "title": "Worktree Policy",
+        "icon": "branch",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  },
+  "capabilities": [
+    { "kind": "settings:own" },
+    { "kind": "workspace:read" }
+  ]
+}
