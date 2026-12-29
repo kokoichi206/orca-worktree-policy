@@ -5,12 +5,12 @@ function denialReason(policy: Policy, projectId: string): string | undefined {
   switch (policy.mode) {
     case 'blacklist':
       if (policy.blockedProjects.includes(projectId)) {
-        return 'Uncheck this project under Blocked projects'
+        return 'Remove this project from Blocked projects'
       }
       return undefined
     case 'whitelist':
       if (!policy.allowedProjects.includes(projectId)) {
-        return 'Check this project under Allowed projects'
+        return 'Select this project under Allowed projects'
       }
       return undefined
     case 'off':

@@ -1,7 +1,7 @@
 # Worktree Policy for Orca
 
 Choose where Orca can create new Git worktrees. Search for a Git project and
-check its name in the sidebar. No project IDs are needed. Initially, all
+select its row in the sidebar. No project IDs are needed. Initially, all
 projects allow new worktrees.
 
 ## Install
@@ -27,14 +27,16 @@ Orca grants broader read access to workspace and terminal metadata with
 2. Choose **Block in selected projects**.
 3. Search **Blocked projects** by project name or path. For example, if your
    main workspace is named `tasks-main` and its Git project is `tasks`, search
-   for `tasks`. Check the path to identify the right copy.
-4. Check that project only. Review **After applying**, then click
+   for `tasks`. Use the path to identify the right copy.
+4. Click anywhere on the project row to select it. A check mark and a
+   highlighted row indicate selection. Click again to remove it. Review
+   **After applying**, then click
    **Apply changes**. The badge changes from **Unsaved** to **Saved**.
 
 | Worktree creation | Result |
 | --- | --- |
-| Block in selected projects | Orca blocks new worktrees only in checked projects. An empty list allows all. |
-| Allow only in selected projects | Orca blocks new worktrees everywhere except checked projects. Confirm explicitly to apply an empty list. |
+| Block in selected projects | Orca blocks new worktrees only in selected projects. An empty list allows all. |
+| Allow only in selected projects | Orca blocks new worktrees everywhere except selected projects. Confirm explicitly to apply an empty list. |
 | Allow in all projects (off) | The plugin allows all projects and keeps both lists. |
 
 Switching modes shows a separate list. **Apply changes** saves the mode and
@@ -49,8 +51,8 @@ or workspace. Existing worktrees, folder workspaces and direct
 `git worktree add` commands are unaffected.
 
 Orca identifies a project by ID in `workspace.create.before`. If multiple hosts
-share the same ID, one checkbox controls them together. A selected project
-missing from the list remains selected until you uncheck it. If Orca returns
+share the same ID, one row controls them together. A selected project
+missing from the list remains selected until you remove it. If Orca returns
 a partial list, the panel shows a warning. The rule still applies to projects
 outside that list.
 

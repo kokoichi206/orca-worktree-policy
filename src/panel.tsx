@@ -10,7 +10,8 @@ import {
   IconButton,
   Input,
   plugin,
-  RadioGroup,
+  List,
+  ListItem,
   read,
   Row,
   Separator,
@@ -174,17 +175,19 @@ export default function Panel() {
     [row.name, row.location, ...row.paths].some((value) => value.toLowerCase().includes(query))
   )
   const selected = rows.filter((row) => row.checked && !row.missing)
-  const blockAll = !off && !blocking && selected.length === 0
+  const blockAll = draft.mode === 'whitelist' && ids.length === 0
   const only = selected[0]
   const target =
-    ids.length === 1 && only && rows.filter((row) => row.name === only.name).length === 1
-      ? only.name
-      : 'the checked projects'
+    ids.length === 1 && only
+      ? rows.some((row) => row.id !== only.id && row.name === only.name)
+        ? `${only.name} (${only.location})`
+        : only.name
+      : 'the selected projects'
   const summary =
     off || (blocking && ids.length === 0)
       ? 'Orca can create worktrees in all projects.'
       : blockAll
-        ? 'New worktrees are blocked in every listed project.'
+        ? 'New worktrees are blocked in every project.'
         : blocking
           ? `Orca will block new worktrees only in ${target}.`
           : `Orca can create worktrees only in ${target}.`
@@ -198,25 +201,27 @@ export default function Panel() {
       <Text muted size="sm">
         Only new Git worktrees in Orca. Existing worktrees and folders stay unchanged.
       </Text>
-      <RadioGroup
-        label="Worktree creation"
-        labelHidden
-        orientation="vertical"
-        options={modes}
-        value={draft.mode}
-        disabled={disabled}
-        onChange={(value) => {
-          const mode = modes.find((option) => option.value === value)
-          if (mode) edit(state, { ...draft, mode: mode.value })
-          set(search, '')
-        }}
-      />
+      <List label="Worktree creation">
+        {modes.map(({ value, label }) => (
+          <ListItem
+            key={value}
+            title={label}
+            icon={draft.mode === value ? 'check' : 'branch'}
+            current={draft.mode === value}
+            disabled={disabled}
+            onPress={() => {
+              edit(state, { ...draft, mode: value })
+              set(search, '')
+            }}
+          />
+        ))}
+      </List>
       <Callout tone={blockAll ? 'warning' : 'neutral'} title={dirty ? 'After applying' : 'Current rule'}>
         {summary}
       </Callout>
       {blockAll && dirty && (
         <Checkbox
-          label="Block new worktrees in all listed projects"
+          label="Block new worktrees in all projects"
           checked={read(confirmAll)}
           disabled={disabled}
           onChange={(checked) => set(confirmAll, checked)}
@@ -255,6 +260,11 @@ export default function Panel() {
           {catalog.truncated && (
             <Callout tone="warning">Orca returned a partial list. Unlisted selections are kept.</Callout>
           )}
+          {selected.length < ids.length && (
+            <Text tone="warning" size="sm">
+              Unavailable projects stay selected until you remove them.
+            </Text>
+          )}
           <Input
             type="search"
             label="Find projects"
@@ -269,22 +279,28 @@ export default function Panel() {
               description="Use the Git project name or path. Workspace names can be different."
             />
           )}
-          <Box maxHeight={440} scroll="y" gap="sm">
-            {visible.map((row) => (
-              <Checkbox
-                key={row.id}
-                label={row.name}
-                description={row.location}
-                checked={row.checked}
-                disabled={disabled}
-                onChange={(checked) =>
-                  edit(state, {
-                    ...draft,
-                    [list]: checked ? [...ids, row.id] : ids.filter((id) => id !== row.id)
-                  })
-                }
-              />
-            ))}
+          <Box maxHeight={440} scroll="y">
+            <List label={blocking ? 'Blocked projects' : 'Allowed projects'}>
+              {visible.map((row) => (
+                <ListItem
+                  key={row.id}
+                  title={row.name}
+                  icon={row.checked ? 'check' : 'add'}
+                  current={row.checked}
+                  disabled={disabled}
+                  onPress={() =>
+                    edit(state, {
+                      ...draft,
+                      [list]: row.checked ? ids.filter((id) => id !== row.id) : [...ids, row.id]
+                    })
+                  }
+                >
+                  <Text muted size="xs">
+                    {row.location}
+                  </Text>
+                </ListItem>
+              ))}
+            </List>
           </Box>
         </Stack>
       )}
