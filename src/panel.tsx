@@ -65,19 +65,26 @@ async function run(action: () => Promise<void>): Promise<void> {
   }
 }
 
+async function fetchPolicy() {
+  // A failed read must not leave the previous rule labeled as saved.
+  set(stale, true)
+  const saved = readPolicy(await settings.get())
+  set(stale, false)
+  return saved
+}
+
 function load() {
   return run(async () => {
-    const [values, catalog] = await Promise.all([settings.get(), plugin.request('projects.list')])
-    const saved = readPolicy(values)
+    const catalog = await plugin.request('projects.list')
+    const saved = await fetchPolicy()
     set(editor, { saved, draft: saved, catalog })
-    set(stale, false)
     set(confirmAll, false)
   })
 }
 
 function apply(state: Editor) {
   return run(async () => {
-    const current = readPolicy(await settings.get())
+    const current = await fetchPolicy()
     if (!samePolicy(current, state.saved)) {
       set(stale, true)
       return
@@ -88,21 +95,24 @@ function apply(state: Editor) {
   })
 }
 
+function refreshPolicy(state: Editor) {
+  return run(async () => {
+    const saved = await fetchPolicy()
+    if (samePolicy(state.saved, state.draft) || samePolicy(saved, state.draft)) {
+      set(editor, { ...state, saved, draft: saved })
+      set(confirmAll, false)
+    } else {
+      set(stale, !samePolicy(saved, state.saved))
+    }
+  })
+}
+
 export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(
     settings.onDidChange(({ key }) => {
       const state = read(editor)
       if (key !== policyKey || read(busy) || !state) return
-      void run(async () => {
-        const saved = readPolicy(await settings.get())
-        if (samePolicy(state.saved, state.draft) || samePolicy(saved, state.draft)) {
-          set(editor, { ...state, saved, draft: saved })
-          set(stale, false)
-          set(confirmAll, false)
-        } else {
-          set(stale, !samePolicy(saved, state.saved))
-        }
-      })
+      void refreshPolicy(state)
     })
   )
   void load()
@@ -164,13 +174,13 @@ export default function Panel() {
   const state = read(editor)
   const disabled = read(busy) || read(stale)
   const problem = read(error)
-  if (!state) {
+  if (!state || (read(stale) && problem)) {
     return problem ? (
       <Stack>
         <Callout tone="danger" title="Could not load policy">
           {problem}
         </Callout>
-        <Button onPress={load}>Retry</Button>
+        <Button onPress={() => (state ? refreshPolicy(state) : load())}>Retry</Button>
       </Stack>
     ) : (
       <Spinner label="Loading projects" />
@@ -178,7 +188,8 @@ export default function Panel() {
   }
 
   const { draft, saved, catalog } = state
-  const dirty = read(stale) || !samePolicy(saved, draft)
+  const conflict = read(stale) && !read(busy)
+  const dirty = conflict || !samePolicy(saved, draft)
   const off = draft.mode === 'off'
   const blocking = draft.mode === 'blacklist'
   const list = blocking ? 'blockedProjects' : 'allowedProjects'
@@ -242,7 +253,7 @@ export default function Panel() {
           onChange={(checked) => set(confirmAll, checked)}
         />
       )}
-      {read(stale) && (
+      {conflict && (
         <Callout tone="warning">
           The rule changed in another panel. Discard your draft to reload it.
         </Callout>
