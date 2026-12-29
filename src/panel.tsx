@@ -1,0 +1,293 @@
+import {
+  atom,
+  Badge,
+  Box,
+  Button,
+  Callout,
+  Checkbox,
+  EmptyState,
+  Heading,
+  IconButton,
+  Input,
+  plugin,
+  RadioGroup,
+  read,
+  Row,
+  Separator,
+  set,
+  settings,
+  Spinner,
+  Stack,
+  Text,
+  type PanelContext
+} from 'orca'
+import { policyKey, readPolicy, type Policy } from './policy'
+import type { Project, ProjectList } from './protocol'
+
+const modes = [
+  { value: 'blacklist', label: 'Block in selected projects' },
+  { value: 'whitelist', label: 'Allow only in selected projects' },
+  { value: 'off', label: 'Allow in all projects (off)' }
+] as const satisfies readonly { value: Policy['mode']; label: string }[]
+
+type Editor = {
+  readonly saved: Policy
+  readonly draft: Policy
+  readonly catalog: ProjectList
+}
+
+const editor = atom<Editor | null>(null)
+const search = atom('')
+const busy = atom(false)
+const error = atom('')
+const confirmAll = atom(false)
+
+function samePolicy(a: Policy, b: Policy): boolean {
+  return (
+    a.mode === b.mode &&
+    (['blockedProjects', 'allowedProjects'] as const).every(
+      (key) => a[key].length === b[key].length && a[key].every((id) => b[key].includes(id))
+    )
+  )
+}
+
+async function run(action: () => Promise<void>): Promise<void> {
+  set(busy, true)
+  set(error, '')
+  try {
+    await action()
+  } catch (cause) {
+    set(error, cause instanceof Error ? cause.message : String(cause))
+  } finally {
+    set(busy, false)
+  }
+}
+
+function load() {
+  return run(async () => {
+    const [values, catalog] = await Promise.all([settings.get(), plugin.request('projects.list')])
+    const saved = readPolicy(values)
+    set(editor, { saved, draft: saved, catalog })
+    set(confirmAll, false)
+  })
+}
+
+function apply(state: Editor) {
+  return run(async () => {
+    const current = readPolicy(await settings.get())
+    if (!samePolicy(current, state.saved)) {
+      set(error, 'The rule changed in another panel. Discard your draft to reload it.')
+      return
+    }
+    await settings.set(policyKey, state.draft)
+    set(editor, { ...state, saved: state.draft })
+    set(confirmAll, false)
+  })
+}
+
+export function setup(ctx: PanelContext): void {
+  ctx.subscriptions.push(
+    settings.onDidChange(({ key }) => {
+      const state = read(editor)
+      if (key === policyKey && !read(busy) && state && samePolicy(state.saved, state.draft)) {
+        void load()
+      }
+    })
+  )
+  void load()
+}
+
+function edit(state: Editor, draft: Policy): void {
+  set(editor, { ...state, draft })
+  set(confirmAll, false)
+  set(error, '')
+}
+
+function projectRows(projects: readonly Project[], ids: readonly string[]) {
+  // The creation hook carries only projectId, so hosts sharing an ID share one decision.
+  const groups = new Map<string, Project[]>()
+  for (const project of projects) {
+    const group = groups.get(project.id)
+    if (group) group.push(project)
+    else groups.set(project.id, [project])
+  }
+  const selected = new Set(ids)
+  const names = projects.map((p) => p.name)
+  const rows = [...groups].map(([id, group]) => {
+    const name = [...new Set(group.map((p) => p.name))].join(' / ')
+    const locations = group.map((p) => {
+      const parts = p.path.split(/[\\/]/)
+      const duplicate = names.indexOf(p.name) !== names.lastIndexOf(p.name)
+      const path = duplicate || parts.length <= 3 ? p.path : '…/' + parts.slice(-2).join('/')
+      return p.hostId && p.hostId !== 'local' ? `${p.hostId} · ${path}` : path
+    })
+    return {
+      id,
+      name,
+      location: locations.join(' · '),
+      paths: group.map((p) => p.path),
+      checked: selected.has(id),
+      missing: false
+    }
+  })
+  for (const id of selected) {
+    if (!groups.has(id)) {
+      rows.push({
+        id,
+        name: 'Unavailable project',
+        location: id,
+        paths: [],
+        checked: true,
+        missing: true
+      })
+    }
+  }
+  return rows.sort((a, b) => Number(b.checked) - Number(a.checked) || a.name.localeCompare(b.name))
+}
+
+export default function Panel() {
+  const state = read(editor)
+  const disabled = read(busy)
+  const problem = read(error)
+  if (!state) {
+    return problem ? (
+      <Stack>
+        <Callout tone="danger" title="Could not load policy">
+          {problem}
+        </Callout>
+        <Button onPress={load}>Retry</Button>
+      </Stack>
+    ) : (
+      <Spinner label="Loading projects" />
+    )
+  }
+
+  const { draft, saved, catalog } = state
+  const dirty = !samePolicy(saved, draft)
+  const off = draft.mode === 'off'
+  const blocking = draft.mode === 'blacklist'
+  const list = blocking ? 'blockedProjects' : 'allowedProjects'
+  const ids = draft[list]
+  const rows = projectRows(catalog.projects, ids)
+  const query = read(search).trim().toLowerCase()
+  const visible = rows.filter((row) =>
+    [row.name, row.location, ...row.paths].some((value) => value.toLowerCase().includes(query))
+  )
+  const selected = rows.filter((row) => row.checked && !row.missing)
+  const blockAll = !off && !blocking && selected.length === 0
+  const only = selected[0]
+  const target =
+    ids.length === 1 && only && rows.filter((row) => row.name === only.name).length === 1
+      ? only.name
+      : 'the checked projects'
+  const summary =
+    off || (blocking && ids.length === 0)
+      ? 'Orca can create worktrees in all projects.'
+      : blockAll
+        ? 'New worktrees are blocked in every listed project.'
+        : blocking
+          ? `Orca will block new worktrees only in ${target}.`
+          : `Orca can create worktrees only in ${target}.`
+
+  return (
+    <Stack gap="md">
+      <Row justify="between">
+        <Heading>Worktree creation</Heading>
+        <Badge tone={dirty ? 'warning' : 'success'}>{dirty ? 'Unsaved' : 'Saved'}</Badge>
+      </Row>
+      <Text muted size="sm">
+        Only new Git worktrees in Orca. Existing worktrees and folders stay unchanged.
+      </Text>
+      <RadioGroup
+        label="Worktree creation"
+        labelHidden
+        orientation="vertical"
+        options={modes}
+        value={draft.mode}
+        disabled={disabled}
+        onChange={(value) => {
+          const mode = modes.find((option) => option.value === value)
+          if (mode) edit(state, { ...draft, mode: mode.value })
+          set(search, '')
+        }}
+      />
+      <Callout tone={blockAll ? 'warning' : 'neutral'} title={dirty ? 'After applying' : 'Current rule'}>
+        {summary}
+      </Callout>
+      {blockAll && dirty && (
+        <Checkbox
+          label="Block new worktrees in all listed projects"
+          checked={read(confirmAll)}
+          disabled={disabled}
+          onChange={(checked) => set(confirmAll, checked)}
+        />
+      )}
+      {problem && (
+        <Callout tone="danger" title="Could not update policy">
+          {problem}
+        </Callout>
+      )}
+      <Row gap="sm" wrap>
+        <Button
+          disabled={!dirty || disabled || (blockAll && !read(confirmAll))}
+          onPress={() => apply(state)}
+        >
+          Apply changes
+        </Button>
+        <Button variant="ghost" disabled={!dirty || disabled} onPress={load}>
+          Discard
+        </Button>
+        <IconButton
+          icon="refresh"
+          label="Reload projects and policy"
+          variant="ghost"
+          disabled={disabled || dirty}
+          onPress={load}
+        />
+      </Row>
+      {!off && (
+        <Stack gap="sm">
+          <Separator />
+          <Row justify="between">
+            <Heading level={2}>{blocking ? 'Blocked projects' : 'Allowed projects'}</Heading>
+            <Badge>{ids.length}</Badge>
+          </Row>
+          {catalog.truncated && (
+            <Callout tone="warning">Orca returned a partial list. Unlisted selections are kept.</Callout>
+          )}
+          <Input
+            type="search"
+            label="Find projects"
+            labelHidden
+            placeholder="Search by project name or path"
+            value={read(search)}
+            onChange={(value) => set(search, value)}
+          />
+          {visible.length === 0 && (
+            <EmptyState
+              title={query ? 'No matching projects' : 'No Git projects'}
+              description="Use the Git project name or path. Workspace names can be different."
+            />
+          )}
+          <Box maxHeight={440} scroll="y" gap="sm">
+            {visible.map((row) => (
+              <Checkbox
+                key={row.id}
+                label={row.name}
+                description={row.location}
+                checked={row.checked}
+                disabled={disabled}
+                onChange={(checked) =>
+                  edit(state, {
+                    ...draft,
+                    [list]: checked ? [...ids, row.id] : ids.filter((id) => id !== row.id)
+                  })
+                }
+              />
+            ))}
+          </Box>
+        </Stack>
+      )}
+    </Stack>
+  )
+}
