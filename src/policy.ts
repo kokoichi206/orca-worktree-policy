@@ -47,7 +47,11 @@ export function readPolicy(settings: Record<string, JsonValue>): Policy {
   const stored = settings[policyKey]
   if (stored !== undefined) {
     if (!isPolicy(stored)) throw new Error('Invalid saved rule. Check the Worktree Policy settings.')
-    return stored
+    return {
+      mode: stored.mode,
+      blockedProjects: [...new Set(stored.blockedProjects)],
+      allowedProjects: [...new Set(stored.allowedProjects)]
+    }
   }
 
   const legacy = settings as LegacySettings

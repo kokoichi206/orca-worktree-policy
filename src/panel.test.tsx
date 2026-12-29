@@ -1,3 +1,4 @@
+import { settings } from 'orca'
 import { assert, hostError, mockHost, mount, mountWorker, test } from 'orca/testing'
 import * as panel from './panel'
 import * as worker from './worker'
@@ -196,5 +197,34 @@ test('shows a load error instead of replacing invalid host settings', async () =
   assert(view.find({ text: /Invalid saved rule/ }))
   assert.equal(view.find(apply), null)
   assert.equal(host.callsOf('settings.set').length, 0)
+  await view.unmount()
+})
+
+test('keeps the draft editable when an external change is reverted', async () => {
+  const host = mockHost({ requests: { 'projects.list': catalog } })
+  const view = await mount(panel, { host })
+  await view.press(tasks)
+  const original = { mode: 'blacklist', blockedProjects: [], allowedProjects: [] }
+  await settings.set('policy', { ...original, mode: 'off' })
+  await view.settled()
+  assert(view.find({ text: /changed in another panel/ }))
+  assert.equal(view.find(apply)?.disabled, true)
+  await settings.set('policy', original)
+  await view.settled()
+  assert.equal(view.find(apply)?.disabled, false)
+  assert.equal(view.find(tasks)?.props.current, true)
+  await view.press(apply)
+  assert.deepEqual(host.data().settings.policy, { ...original, blockedProjects: ['a'] })
+  await view.unmount()
+})
+
+test('counts a repeated project ID in stored settings only once', async () => {
+  const host = mockHost({
+    requests: { 'projects.list': catalog },
+    settings: { policy: { mode: 'blacklist', blockedProjects: ['a', 'a'], allowedProjects: [] } }
+  })
+  const view = await mount(panel, { host })
+  assert(view.find({ type: 'Badge', text: '1' }))
+  assert.equal(view.find({ text: /Unavailable projects stay selected/ }), null)
   await view.unmount()
 })

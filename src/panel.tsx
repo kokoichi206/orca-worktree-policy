@@ -95,11 +95,12 @@ export function setup(ctx: PanelContext): void {
       if (key !== policyKey || read(busy) || !state) return
       void run(async () => {
         const saved = readPolicy(await settings.get())
-        if (samePolicy(saved, state.saved)) return
-        if (samePolicy(state.saved, state.draft)) {
+        if (samePolicy(state.saved, state.draft) || samePolicy(saved, state.draft)) {
           set(editor, { ...state, saved, draft: saved })
+          set(stale, false)
+          set(confirmAll, false)
         } else {
-          set(stale, true)
+          set(stale, !samePolicy(saved, state.saved))
         }
       })
     })
