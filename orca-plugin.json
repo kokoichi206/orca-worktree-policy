@@ -8,7 +8,7 @@
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.webp",
-    "alt": "Worktree Policy in the Orca sidebar with new worktrees blocked only in the website project."
+    "alt": "Worktree Policy panel with new worktrees blocked only in the website project."
   },
   "screenshots": [
     {

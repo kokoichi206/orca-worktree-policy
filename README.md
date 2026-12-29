@@ -3,15 +3,16 @@
 Block new Git worktrees in selected projects, or allow them only in projects
 you choose. By default, the plugin allows worktree creation everywhere.
 
-If a rule blocks a request, Orca stops creating the workspace. To keep working
-on your current branch, open a new chat or terminal tab in the existing
-workspace. The plugin never redirects a blocked request to another checkout.
+If a rule blocks a request, Orca stops before creating the new worktree.
+To keep working on your current branch, open a new chat or terminal tab in
+the existing workspace. The plugin never redirects a blocked request to
+another checkout.
 
 ![Demo showing how to block worktrees in website, allow them only in backend, then turn the rule off](assets/worktree-policy.gif)
 
-The demo pairs the Orca sidebar on the right with a table showing how the
-saved rule affects four example projects. The table is part of the demo.
-[Compare the two modes in a still image](assets/comparison.webp).
+The right side shows the Orca panel. We added the table on the left to
+illustrate how each saved rule affects four example projects.
+[Compare the block and allow modes in a still image](assets/comparison.webp).
 
 ## Install
 
@@ -25,16 +26,16 @@ Orca returns `approval_required` before installing the plugin. Review the
 publisher, repository and permissions. If you trust the plugin, run the
 command in `error.data.command` with the fingerprint Orca supplied.
 
-The plugin runs as a trusted Node.js worker under your user account. It uses
-`workspace:read` to list projects and `settings:own` to read and save the rule.
-Orca grants broader read access to workspace and terminal metadata with
-`workspace:read`. The worker only requests the project list.
+The plugin runs Node.js code with your user account's permissions. It uses
+`settings:own` to read and save the rule and `workspace:read` to list projects.
+The latter also grants access to workspace and terminal metadata. The worker
+only requests the project list through that permission.
 
 ## Block new worktrees in one project
 
-1. Open **Worktree Policy** in the right sidebar. You can also run
-   `orca plugin open kokoichi206.worktree-policy --panel policy --json`
-   for a GitHub install.
+1. Open **Worktree Policy** in the right sidebar. If you installed from
+   GitHub, you can also open the panel using its plugin ID with
+   `orca plugin open kokoichi206.worktree-policy --panel policy --json`.
 2. Choose **Block in selected projects**.
 3. Search **Blocked projects** by project name or path. For example, if your
    main workspace is named `website-main` and its Git project is `website`,
@@ -48,15 +49,22 @@ Orca grants broader read access to workspace and terminal metadata with
 | Worktree creation | Result |
 | --- | --- |
 | Block in selected projects | Orca blocks new worktrees only in selected projects. An empty list allows all. |
-| Allow only in selected projects | Orca blocks new worktrees everywhere except selected projects. Confirm explicitly to apply an empty list. |
-| Allow in all projects (off) | The plugin allows all projects and keeps both lists. |
+| Allow only in selected projects | Orca blocks new worktrees everywhere except selected projects. An empty list blocks all projects. |
+| Allow in all projects (off) | The plugin allows new worktrees in all projects and keeps both lists. |
 
-The block and allow modes keep separate lists. **Apply changes** saves the mode and
-both lists together. Searching never clears a selection. **Discard** reloads
+To apply an empty allow list, check **Block new worktrees in all projects**
+before clicking **Apply changes**.
+
+The block and allow modes keep separate lists. **Apply changes** saves the mode
+and both lists together. Searching never clears a selection. **Discard** reloads
 the saved rule. Use the refresh button to pick up newly registered projects.
 Settings from version 0.1 are read automatically on the same installation.
 
 ## When a request is blocked
+
+For a project on the block list, the plugin's message starts with this text.
+
+> New worktrees are blocked. Remove this project from Blocked projects in the Worktree Policy panel and apply changes.
 
 **Dismiss** closes the failed request. To create the worktree, change the
 rule in **Worktree Policy**, click **Apply changes**, then click **Retry**
