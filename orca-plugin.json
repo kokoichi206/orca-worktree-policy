@@ -4,7 +4,19 @@
   "id": "worktree-policy",
   "name": "Worktree Policy",
   "version": "0.2.0",
-  "description": "Choose where Orca can create Git worktrees in the Worktree Policy sidebar panel.",
+  "description": "Block new Git worktrees in selected projects or allow them only in projects you choose.",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.webp",
+    "alt": "Worktree Policy in the Orca sidebar with new worktrees blocked only in the website project."
+  },
+  "screenshots": [
+    {
+      "path": "assets/comparison.webp",
+      "alt": "Two saved rules side by side. The first blocks new worktrees only in website. The second allows them only in backend.",
+      "caption": "Choose which projects to block or which projects to allow."
+    }
+  ],
   "author": { "name": "kokoichi206", "url": "https://github.com/kokoichi206" },
   "repository": "https://github.com/kokoichi206/orca-worktree-policy",
   "license": "MIT",
