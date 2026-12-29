@@ -42,6 +42,7 @@ const search = atom('')
 const busy = atom(false)
 const error = atom('')
 const confirmAll = atom(false)
+const stale = atom(false)
 
 function samePolicy(a: Policy, b: Policy): boolean {
   return (
@@ -69,6 +70,7 @@ function load() {
     const [values, catalog] = await Promise.all([settings.get(), plugin.request('projects.list')])
     const saved = readPolicy(values)
     set(editor, { saved, draft: saved, catalog })
+    set(stale, false)
     set(confirmAll, false)
   })
 }
@@ -77,7 +79,7 @@ function apply(state: Editor) {
   return run(async () => {
     const current = readPolicy(await settings.get())
     if (!samePolicy(current, state.saved)) {
-      set(error, 'The rule changed in another panel. Discard your draft to reload it.')
+      set(stale, true)
       return
     }
     await settings.set(policyKey, state.draft)
@@ -90,9 +92,16 @@ export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(
     settings.onDidChange(({ key }) => {
       const state = read(editor)
-      if (key === policyKey && !read(busy) && state && samePolicy(state.saved, state.draft)) {
-        void load()
-      }
+      if (key !== policyKey || read(busy) || !state) return
+      void run(async () => {
+        const saved = readPolicy(await settings.get())
+        if (samePolicy(saved, state.saved)) return
+        if (samePolicy(state.saved, state.draft)) {
+          set(editor, { ...state, saved, draft: saved })
+        } else {
+          set(stale, true)
+        }
+      })
     })
   )
   void load()
@@ -104,7 +113,7 @@ function edit(state: Editor, draft: Policy): void {
   set(error, '')
 }
 
-function projectRows(projects: readonly Project[], ids: readonly string[]) {
+function projectRows(projects: readonly Project[], ids: readonly string[], savedIds: readonly string[]) {
   // The creation hook carries only projectId, so hosts sharing an ID share one decision.
   const groups = new Map<string, Project[]>()
   for (const project of projects) {
@@ -113,6 +122,7 @@ function projectRows(projects: readonly Project[], ids: readonly string[]) {
     else groups.set(project.id, [project])
   }
   const selected = new Set(ids)
+  const pinned = new Set(savedIds)
   const names = projects.map((p) => p.name)
   const rows = [...groups].map(([id, group]) => {
     const name = [...new Set(group.map((p) => p.name))].join(' / ')
@@ -131,24 +141,27 @@ function projectRows(projects: readonly Project[], ids: readonly string[]) {
       missing: false
     }
   })
-  for (const id of selected) {
+  for (const id of pinned) {
     if (!groups.has(id)) {
       rows.push({
         id,
         name: 'Unavailable project',
         location: id,
         paths: [],
-        checked: true,
+        checked: selected.has(id),
         missing: true
       })
     }
   }
-  return rows.sort((a, b) => Number(b.checked) - Number(a.checked) || a.name.localeCompare(b.name))
+  // Keep rows under the pointer while editing. Only applied choices move to the top.
+  return rows.sort(
+    (a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) || a.name.localeCompare(b.name)
+  )
 }
 
 export default function Panel() {
   const state = read(editor)
-  const disabled = read(busy)
+  const disabled = read(busy) || read(stale)
   const problem = read(error)
   if (!state) {
     return problem ? (
@@ -164,12 +177,12 @@ export default function Panel() {
   }
 
   const { draft, saved, catalog } = state
-  const dirty = !samePolicy(saved, draft)
+  const dirty = read(stale) || !samePolicy(saved, draft)
   const off = draft.mode === 'off'
   const blocking = draft.mode === 'blacklist'
   const list = blocking ? 'blockedProjects' : 'allowedProjects'
   const ids = draft[list]
-  const rows = projectRows(catalog.projects, ids)
+  const rows = projectRows(catalog.projects, ids, saved[list])
   const query = read(search).trim().toLowerCase()
   const visible = rows.filter((row) =>
     [row.name, row.location, ...row.paths].some((value) => value.toLowerCase().includes(query))
@@ -227,23 +240,30 @@ export default function Panel() {
           onChange={(checked) => set(confirmAll, checked)}
         />
       )}
+      {read(stale) && (
+        <Callout tone="warning">
+          The rule changed in another panel. Discard your draft to reload it.
+        </Callout>
+      )}
       {problem && (
         <Callout tone="danger" title="Could not update policy">
           {problem}
         </Callout>
       )}
-      <Row gap="sm" wrap>
+      <Row gap="xs" wrap>
         <Button
+          size="sm"
           disabled={!dirty || disabled || (blockAll && !read(confirmAll))}
           onPress={() => apply(state)}
         >
           Apply changes
         </Button>
-        <Button variant="ghost" disabled={!dirty || disabled} onPress={load}>
+        <Button size="sm" variant="ghost" disabled={!dirty || read(busy)} onPress={load}>
           Discard
         </Button>
         <IconButton
           icon="refresh"
+          size="sm"
           label="Reload projects and policy"
           variant="ghost"
           disabled={disabled || dirty}
@@ -279,9 +299,10 @@ export default function Panel() {
               description="Use the Git project name or path. Workspace names can be different."
             />
           )}
-          <Box maxHeight={440} scroll="y">
-            <List label={blocking ? 'Blocked projects' : 'Allowed projects'}>
-              {visible.map((row) => (
+          {/* Orca's List has no row gap, so adjacent selected backgrounds would merge. */}
+          <Box maxHeight={440} scroll="y" gap="xs">
+            {visible.map((row) => (
+              <List key={`project-${row.id}`}>
                 <ListItem
                   key={row.id}
                   title={row.name}
@@ -299,8 +320,8 @@ export default function Panel() {
                     {row.location}
                   </Text>
                 </ListItem>
-              ))}
-            </List>
+              </List>
+            ))}
           </Box>
         </Stack>
       )}

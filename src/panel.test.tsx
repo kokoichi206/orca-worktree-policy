@@ -169,3 +169,31 @@ test('keeps one choice for a shared project ID and warns about incomplete projec
   })
   await view.unmount()
 })
+
+test('keeps rows in place while editing and pins applied choices', async () => {
+  const host = mockHost({ requests: { 'projects.list': catalog } })
+  const view = await mount(panel, { host })
+  const order = () =>
+    view
+      .findAll({ type: 'ListItem' })
+      .map((row) => row.key)
+      .slice(-3)
+  assert.deepEqual(order(), ['a', 'b', 'c'])
+  await view.press({ testId: 'c' })
+  assert.deepEqual(order(), ['a', 'b', 'c'])
+  await view.press(tasks)
+  assert.deepEqual(order(), ['a', 'b', 'c'])
+  await view.press(apply)
+  assert.deepEqual(order(), ['a', 'c', 'b'])
+  assert.deepEqual(view.warnings, [])
+  await view.unmount()
+})
+
+test('shows a load error instead of replacing invalid host settings', async () => {
+  const host = mockHost({ requests: { 'projects.list': catalog }, settings: { policy: null } })
+  const view = await mount(panel, { host })
+  assert(view.find({ text: /Invalid saved rule/ }))
+  assert.equal(view.find(apply), null)
+  assert.equal(host.callsOf('settings.set').length, 0)
+  await view.unmount()
+})

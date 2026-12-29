@@ -25,11 +25,30 @@ function projectIds(list = ''): string[] {
   ]
 }
 
+function isProjectList(value: JsonValue | undefined): value is string[] {
+  return Array.isArray(value) && value.every((id) => typeof id === 'string')
+}
+
+// Orca validates undeclared settings as JSON only. Do not overwrite a malformed saved rule.
+function isPolicy(value: JsonValue): value is Policy {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    (value.mode === 'blacklist' || value.mode === 'whitelist' || value.mode === 'off') &&
+    isProjectList(value.blockedProjects) &&
+    isProjectList(value.allowedProjects)
+  )
+}
+
 export function readPolicy(settings: Record<string, JsonValue>): Policy {
   // The panel saves both lists and the mode atomically. Until its first save,
   // existing installations still use the three independent settings from v0.1.
   const stored = settings[policyKey]
-  if (stored !== undefined) return stored as Policy
+  if (stored !== undefined) {
+    if (!isPolicy(stored)) throw new Error('Invalid saved rule. Check the Worktree Policy settings.')
+    return stored
+  }
 
   const legacy = settings as LegacySettings
   return {
