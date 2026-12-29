@@ -1,50 +1,76 @@
 # Worktree Policy for Orca
 
-Choose where Orca can create new Git worktrees. Search for a Git project and
-select its row in the sidebar. No project IDs are needed. Initially, all
-projects allow new worktrees.
+Block new Git worktrees in selected projects, or allow them only in projects
+you choose. By default, the plugin allows worktree creation everywhere.
+
+If a rule blocks a request, Orca stops before creating the new worktree.
+To keep working on your current branch, open a new chat or terminal tab in
+the existing workspace. The plugin never redirects a blocked request to
+another checkout.
+
+![Demo showing how to block worktrees in website, allow them only in backend, then turn the rule off](assets/worktree-policy.gif)
+
+The right side shows the Orca panel. We added the table on the left to
+illustrate how each saved rule affects four example projects.
+[Compare the block and allow modes in a still image](assets/comparison.webp).
 
 ## Install
 
-Requires Orca 1.4.259 or later for the project picker. Run the following
-command and review the access request. To approve, run the exact command
-Orca prints with its fingerprint.
+Requires Orca 1.4.259 or later. On Linux, use `orca-ide` in place of `orca`.
 
 ```sh
 orca plugin install kokoichi206/orca-worktree-policy --json
 ```
 
-The plugin runs as a trusted Node.js worker under your user account. It uses
-`workspace:read` to list projects and `settings:own` to read and save the rule.
-Orca grants broader read access to workspace and terminal metadata with
-`workspace:read`. The worker only requests the project list.
+Orca returns `approval_required` before installing the plugin. Review the
+publisher, repository and permissions. If you trust the plugin, run the
+command in `error.data.command` with the fingerprint Orca supplied.
+
+The plugin runs Node.js code with your user account's permissions. It uses
+`settings:own` to read and save the rule and `workspace:read` to list projects.
+The latter also grants access to workspace and terminal metadata. The worker
+only requests the project list through that permission.
 
 ## Block new worktrees in one project
 
-1. Open **Worktree Policy** in the right sidebar. You can also run
-   `orca plugin open kokoichi206.worktree-policy --panel policy --json`
-   for a GitHub install.
+1. Open **Worktree Policy** in the right sidebar. If you installed from
+   GitHub, you can also open the panel using its plugin ID with
+   `orca plugin open kokoichi206.worktree-policy --panel policy --json`.
 2. Choose **Block in selected projects**.
 3. Search **Blocked projects** by project name or path. For example, if your
-   main workspace is named `tasks-main` and its Git project is `tasks`, search
-   for `tasks`. Use the path to identify the right copy.
-4. Click anywhere on the project row to select it. A check mark and a
-   highlighted row indicate selection. Click again to remove it. Review
-   **After applying**, then click
-   **Apply changes**. The badge changes from **Unsaved** to **Saved**.
+   main workspace is named `website-main` and its Git project is `website`,
+   search for `website`. Use the path to identify the right copy.
+4. Click the project row to select it. Click again to clear it.
+5. Review **After applying**, then click **Apply changes**. The badge
+   changes from **Unsaved** to **Saved**.
+
+## Modes
 
 | Worktree creation | Result |
 | --- | --- |
 | Block in selected projects | Orca blocks new worktrees only in selected projects. An empty list allows all. |
-| Allow only in selected projects | Orca blocks new worktrees everywhere except selected projects. Confirm explicitly to apply an empty list. |
-| Allow in all projects (off) | The plugin allows all projects and keeps both lists. |
+| Allow only in selected projects | Orca blocks new worktrees everywhere except selected projects. An empty list blocks all projects. |
+| Allow in all projects (off) | The plugin allows new worktrees in all projects and keeps both lists. |
 
-Switching modes shows a separate list. **Apply changes** saves the mode and
-both lists together. Searching never clears a selection. **Discard** reloads
+To apply an empty allow list, check **Block new worktrees in all projects**
+before clicking **Apply changes**.
+
+The block and allow modes keep separate lists. **Apply changes** saves the mode
+and both lists together. Searching never clears a selection. **Discard** reloads
 the saved rule. Use the refresh button to pick up newly registered projects.
 Settings from version 0.1 are read automatically on the same installation.
 
-## Scope and failures
+## When a request is blocked
+
+For a project on the block list, the plugin's message starts with this text.
+
+> New worktrees are blocked. Remove this project from Blocked projects in the Worktree Policy panel and apply changes.
+
+**Dismiss** closes the failed request. To create the worktree, change the
+rule in **Worktree Policy**, click **Apply changes**, then click **Retry**
+or start a new request if you already dismissed it.
+
+## Scope and limitations
 
 The rule applies to the entire Git project, independent of the starting branch
 or workspace. Existing worktrees, folder workspaces and direct
@@ -59,39 +85,6 @@ outside that list.
 If the worker fails to start, throws an error (including a failed settings
 read), or exceeds Orca's two-second timeout, Orca continues without this
 plugin's decision (`onError: "pass"`). Other plugins can still refuse a request.
-
-## Develop
-
-Orca loads TypeScript directly. There is no build step or runtime dependency
-to install. Generate editor types before running the TypeScript compiler.
-
-```sh
-orca plugin types . --json
-npx --yes --package=typescript@5.9.3 tsc -p .
-orca plugin test . --json
-orca plugin check . --json
-orca plugin validate . --json
-orca plugin inspect . --json
-```
-
-From the repository root, run `orca plugin dev load . --json` and review
-the approval request. A development folder uses the publisher `local`.
-Open the panel with this command.
-
-```sh
-orca plugin open local.worktree-policy --panel policy --json
-```
-
-To test the decision without creating a worktree, get the project's full
-`id` from `result.repos[]` in `orca repo list --json`. Substitute it for
-`PROJECT_ID` below. Expect `continue` with default settings and `deny` after
-blocking the project and applying the change.
-
-```sh
-orca plugin dev hook . workspace.create.before --data '{"kind":"worktree","projectId":"PROJECT_ID","name":"feature"}' --json
-```
-
-Run `orca plugin dev unload . --json` to remove the development folder.
 
 ## License
 
