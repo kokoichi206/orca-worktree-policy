@@ -72,11 +72,22 @@ test('whitelist blocks every project when empty and allows only exact matches', 
   })
 })
 
-test('omits oversized IDs without losing the denial or showing a partial ID', async () => {
-  const decision = await decide({ mode: 'whitelist' }, 'a'.repeat(2048))
-  assert(decision.kind === 'deny')
-  assert(decision.reason.length <= 500)
-  assert(!decision.reason.includes('Project ID:'))
+test('includes the full ID at the 500-character limit and omits it above the limit', async () => {
+  const deny = (id: string) => decide({ blockedProjects: id }, id)
+  const sample = await deny('a')
+  assert(sample.kind === 'deny')
+  const id = 'a'.repeat(500 - sample.reason.length + 1)
+  const atLimit = await deny(id)
+  assert(atLimit.kind === 'deny')
+  assert.equal(atLimit.reason.length, 500)
+  assert(atLimit.reason.endsWith(id))
+
+  for (const oversized of [id + 'a', 'a'.repeat(2048)]) {
+    const decision = await deny(oversized)
+    assert(decision.kind === 'deny')
+    assert(decision.reason.length <= 500)
+    assert(!decision.reason.includes('Project ID:'))
+  }
 })
 
 test('off ignores both lists', async () => {
